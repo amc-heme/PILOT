@@ -28,7 +28,6 @@ from rpy2.robjects import pandas2ri
 from rpy2.rinterface_lib.callbacks import logger as rpy2_logger
 import logging
 rpy2_logger.setLevel(logging.ERROR)
-pandas2ri.activate()
 
 
 def plot_cell_numbers(adata, proportion_df,
@@ -127,36 +126,37 @@ def compute_pseudobulk_DE(
     my_cluster_metadata = cluster_metadata[ (cluster_metadata[cluster_col] == group1 ) | (cluster_metadata[cluster_col] == group2)]
     my_cluster_counts = cluster_counts.loc[my_cluster_metadata.index]
 
-    R = robjects.r
-    R('library(SingleCellExperiment)')
-    R('library(DESeq2)')
-    R('library(apeglm)')
-    R('library(tidyverse, verbose = FALSE)')
-    R.assign('cluster_counts', my_cluster_counts)
-    R.assign('cluster_metadata', my_cluster_metadata)
+    with (robjects.default_converter + pandas2ri.converter).context():
+        R = robjects.r
+        R('library(SingleCellExperiment)')
+        R('library(DESeq2)')
+        R('library(apeglm)')
+        R('library(tidyverse, verbose = FALSE)')
+        R.assign('cluster_counts', my_cluster_counts)
+        R.assign('cluster_metadata', my_cluster_metadata)
 
-    try:
+        try:
 
-        R('dds <- DESeqDataSetFromMatrix(round(t(cluster_counts)), colData = cluster_metadata, design = ~ stage)')
-        R('rld <- rlog(dds, blind = TRUE)')
-        R('dds <- DESeq(dds)')
-        R(' \
-        mylist <- list(resultsNames(dds)); \
-        for(coef in resultsNames(dds)){ \
-            if(coef != "Intercept"){ \
-                print(coef); \
-                res <- results(dds, name = coef, alpha = 0.05); \
-                res <- lfcShrink(dds, coef = coef, res = res, type = "apeglm"); \
-                res_tbl <- res %>% data.frame() %>% rownames_to_column(var = "gene") %>% as_tibble() %>% arrange(padj); \
-                mylist[[coef]] <- res_tbl; \
+            R('dds <- DESeqDataSetFromMatrix(round(t(cluster_counts)), colData = cluster_metadata, design = ~ stage)')
+            R('rld <- rlog(dds, blind = TRUE)')
+            R('dds <- DESeq(dds)')
+            R(' \
+            mylist <- list(resultsNames(dds)); \
+            for(coef in resultsNames(dds)){ \
+                if(coef != "Intercept"){ \
+                    print(coef); \
+                    res <- results(dds, name = coef, alpha = 0.05); \
+                    res <- lfcShrink(dds, coef = coef, res = res, type = "apeglm"); \
+                    res_tbl <- res %>% data.frame() %>% rownames_to_column(var = "gene") %>% as_tibble() %>% arrange(padj); \
+                    mylist[[coef]] <- res_tbl; \
+                } \
             } \
-        } \
-        ')
-        
-        res = R('''mylist''')
-        return res
-    except rpy2.rinterface_lib.embedded.RRuntimeError:
-        return None
+            ')
+            
+            res = R('''mylist''')
+            return res
+        except rpy2.rinterface_lib.embedded.RRuntimeError:
+            return None
     
 def compute_pseudobulk_PCA(
         cluster_counts: pd.DataFrame = None,
@@ -188,23 +188,24 @@ def compute_pseudobulk_PCA(
     
     # consider DE between two group of interest
 
-    R = robjects.r
-    R('library(SingleCellExperiment)')
-    R('library(DESeq2)')
-    R('library(apeglm)')
-    R('library(tidyverse, verbose = FALSE)')
-    R.assign('cluster_counts', cluster_counts)
-    R.assign('cluster_metadata', cluster_metadata)
+    with (robjects.default_converter + pandas2ri.converter).context():
+        R = robjects.r
+        R('library(SingleCellExperiment)')
+        R('library(DESeq2)')
+        R('library(apeglm)')
+        R('library(tidyverse, verbose = FALSE)')
+        R.assign('cluster_counts', cluster_counts)
+        R.assign('cluster_metadata', cluster_metadata)
 
-    try:
+        try:
 
-        R('dds <- DESeqDataSetFromMatrix(round(t(cluster_counts)), colData = cluster_metadata, design = ~ stage)')
-        R('rld <- rlog(dds, blind = TRUE)')
-        R('dds <- DESeq(dds)')
-        rld = R('''as.data.frame(assay(rld))''')        
-        return rld
-    except rpy2.rinterface_lib.embedded.RRuntimeError:
-        return None
+            R('dds <- DESeqDataSetFromMatrix(round(t(cluster_counts)), colData = cluster_metadata, design = ~ stage)')
+            R('rld <- rlog(dds, blind = TRUE)')
+            R('dds <- DESeq(dds)')
+            rld = R('''as.data.frame(assay(rld))''')        
+            return rld
+        except rpy2.rinterface_lib.embedded.RRuntimeError:
+            return None
     
 def plotPCA_subgroups(proportions, deseq2_counts, cell_type, my_pal, cluster_col):
     # consider top variances features
